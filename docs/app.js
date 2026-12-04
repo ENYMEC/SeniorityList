@@ -21,7 +21,14 @@ function baseView(data,p,c,selected=-1){
  let status=!p?'Look up a pilot':trainee?'RESERVE':typeof lines!=='number'?'Cutoff unavailable':rank<=lines&&lines>0?'LINEHOLDER':rank<=staffing||award||data.standing[c.code]?'RESERVE':'CANNOT HOLD';
  return {status,rank,lines,population,when,planned,basis:index<0?c.basis:'Dated forecast'};
 }
-window.ENY_CORE={group,baseView,fmt};
+function classmatesView(data,pilot){
+ if(!pilot)return null;
+ const employee=Object.keys(data.lookup).find(e=>data.lookup[e]===pilot.rank);
+ const key=data.flowClassLookup?.[employee];
+ const cohort=(data.flowClasses||[]).find(c=>c.id===key);
+ return {employee,cohort,pending:data.flowClassPending?.[employee]||null};
+}
+window.ENY_CORE={group,baseView,fmt,classmatesView};
 if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id);
 const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;};
@@ -51,7 +58,23 @@ function overview(){
  const stats=[['System seniority',p?'#'+fmt(p.rank):'—',fmt(D.pilots.length)+' pilots on the roster'],['Projected AA flow',p?month(p.flow):'—','Planning estimate, subject to eligibility'],['Years to flow',p&&p.yearsToFlow!==null?fmt(p.yearsToFlow,1):'—','From the workbook’s source date'],['Flow queue',p&&p.queue!==null?'#'+fmt(p.queue):'—','Unawarded projection queue']];
  $('stats').replaceChildren(...stats.map(([label,val,note],i)=>{const el=make('article',undefined,'stat'+(i===0?' accent':''));el.append(make('small',label),make('strong',val),make('span',note));return el;}));
  const rows=p?[['Current status',p.current||'—'],['Next assignment',p.next||'—'],['Final assignment',p.final||'—'],['Envoy years at flow',fmt(p.envoyYearsToFlow,1)]]:[['Profile','Enter your employee ID above.']];
- $('profile').replaceChildren(...rows.flatMap(([a,b])=>[make('dt',a),make('dd',b)]));chart();renderBases();
+ $('profile').replaceChildren(...rows.flatMap(([a,b])=>[make('dt',a),make('dd',b)]));chart();renderBases();renderClassmates();
+}
+function renderClassmates(){
+ const box=$('flow-classmates');if(!box)return;
+ box.replaceChildren();if(!selected){box.hidden=true;return;}box.hidden=false;
+ const view=classmatesView(D,selected),cohort=view.cohort;
+ box.append(make('h3',cohort?.basis==='Confirmed'?'Flow classmates':'Anticipated flow classmates'));
+ if(!cohort){box.append(make('p',view.pending?view.pending+'. Classmates will appear after class placement is established.':'Classmates appear after a recorded flow selection and anticipated class placement.','note'));return;}
+ box.append(make('p',cohort.label+' — '+cohort.basis,'classmates-heading'));
+ const scroll=make('div',undefined,'table-scroll'),table=make('table'),head=make('thead'),header=make('tr');
+ ['Age order','Employee ID','Class evidence'].forEach(label=>{const th=make('th',label);th.scope='col';header.append(th);});head.append(header);table.append(head);
+ const body=make('tbody');
+ for(const member of cohort.members){const row=make('tr');if(member.employee===view.employee)row.className='classmate-self';
+  [member.order??'Pending DOB',member.employee+(member.employee===view.employee?' (you)':''),member.confirmed?'Departure recorded':'Anticipated'].forEach(value=>row.append(make('td',String(value))));body.append(row);}
+ table.append(body);scroll.append(table);box.append(scroll);
+ box.append(make('p','Oldest first. First 10 and next 11 are anticipated in Envoy seniority order; matching departure dates confirm membership. Birthdates and names stay in Excel. Ties and missing birthdates leave age order unresolved.','note'));
+ if(cohort.departureDate)box.append(make('p','Recorded Envoy departure: '+date(cohort.departureDate),'note'));
 }
 function rememberRank(){
  try{
